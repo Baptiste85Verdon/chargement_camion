@@ -25,7 +25,7 @@ Si un document et la maquette se contredisent, **le cahier l'emporte** : signale
 
 - cocher la case de l'étape terminée dans `docs/sessions-claude-code.md` et dans la fiche du prototype ;
 - quand un cahier change de version (avec accord), mettre aussi à jour sa section « État du projet » pour citer la nouvelle version, dans le même commit `docs`, sans demander ;
-- quand un changement accordé touche plusieurs sections d'un même cahier (modèle de données, dépôts, écran…), les mettre toutes à jour dans le même commit `docs`, sans demander. Un autre document touché par le même changement reste soumis à accord : le proposer.
+- quand un changement que le porteur a validé touche plusieurs sections d'un cahier ou d'autres documents (cahier fonctionnel, cahier technique, fiche du prototype, écarts connus de la maquette), les mettre tous à jour dans le même commit `docs`, sans demander, et les lister dans le résumé de fin de tâche.
 
 **Défauts connus de la maquette** : la section « Écarts connus à corriger dans le code » de `docs/maquettes/README.md` liste des défauts déjà repérés. Avant de coder un écran, relis-la : applique la correction décrite, ne reproduis jamais le défaut de la capture. Si tu en trouves un nouveau, signale-le et propose de l'ajouter à cette liste.
 
