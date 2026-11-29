@@ -162,8 +162,12 @@ export type TypeSignalement = 'manquant' | 'plusGrand' | 'abime' | 'emplacement'
 export type ActionSignalement =
   'annulerChargement' | 'retirerArticle' | 'retirerCommande' | 'conserver'
 
-/** Motif d'un report dans la liste d'attente (RG-11, RG-13). */
-export type MotifAttente = 'depassement' | 'signalement'
+/**
+ * Motif d'un report dans la liste d'attente (RG-11, RG-13) : article en trop
+ * (dépassement), article retiré à la main du plan puis reporté depuis la zone
+ * « Articles à placer » (cahier technique 5.7), ou signalement au quai.
+ */
+export type MotifAttente = 'depassement' | 'retireALaMain' | 'signalement'
 
 /** Un élément de la liste d'attente : une commande entière ou une seule ligne. */
 export interface ElementAttente {

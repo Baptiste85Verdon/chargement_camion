@@ -110,6 +110,7 @@ const filtre = ref<'tous' | MotifAttente>('tous')
 const options = computed(() => [
   { valeur: 'tous', libelle: t.tous(elements.value.length) },
   { valeur: 'depassement', libelle: t.depassement },
+  { valeur: 'retireALaMain', libelle: t.retireALaMain },
   { valeur: 'signalement', libelle: t.signalement },
 ])
 const affiches = computed(() =>
@@ -119,6 +120,24 @@ const affiches = computed(() =>
 )
 
 // --- Affichage --------------------------------------------------------------------
+
+/** Le motif d'un élément, et ce qu'il explique (RG-11, RG-13). */
+function titreMotif(motif: MotifAttente): string {
+  return { depassement: t.depassement, retireALaMain: t.retireALaMain, signalement: t.signalement }[
+    motif
+  ]
+}
+
+function detailMotif(e: Ligne): string {
+  switch (e.element.motif) {
+    case 'depassement':
+      return t.motifDepassement(camionDe(e.origine)?.nom ?? '')
+    case 'retireALaMain':
+      return t.motifRetireALaMain
+    case 'signalement':
+      return t.motifSignalement
+  }
+}
 
 const articleDe = (id: string) => articles.value.find((a) => a.id === id)
 const camionDe = (tr: Tournee | undefined) => camions.value.find((c) => c.id === tr?.modeleCamionId)
@@ -233,14 +252,8 @@ async function supprimer() {
           </td>
           <td>
             <span class="motif">
-              <span class="motif__titre">{{
-                e.element.motif === 'depassement' ? t.depassement : t.signalement
-              }}</span>
-              <span>{{
-                e.element.motif === 'depassement'
-                  ? t.motifDepassement(camionDe(e.origine)?.nom ?? '')
-                  : t.motifSignalement
-              }}</span>
+              <span class="motif__titre">{{ titreMotif(e.element.motif) }}</span>
+              <span>{{ detailMotif(e) }}</span>
               <span class="doux">{{ t.reporteLe(formaterDate(e.element.reporteLe)) }}</span>
             </span>
           </td>

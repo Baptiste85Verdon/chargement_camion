@@ -1001,12 +1001,12 @@ function mentionZone(a: { retiree: boolean }): string {
 
 /**
  * « Reporter » un article retiré à la main (5.7) : il rejoint la liste
- * d'attente, comme un article en trop (RG-11).
+ * d'attente avec le motif « retiré à la main » (RG-11).
  */
 async function reporterRetire(unite: (typeof aPlacer.value)[number]['unite']) {
   const r = repere(unite.id)
   await agir(async () => {
-    await depots.attente.reporterArticles(props.id, regrouperParLigne([unite]), 'depassement')
+    await depots.attente.reporterArticles(props.id, regrouperParLigne([unite]), 'retireALaMain')
     return tm.fait.reporte(r)
   })
 }

@@ -412,7 +412,7 @@ describe('Plan : articles en trop et articles retirés à la main (RG-10, 5.7)',
     expect((await dernier(depots)).plan.unitesRetirees).toEqual([])
   })
 
-  it('RG-11 : un article retiré à la main se reporte depuis la zone', async () => {
+  it('RG-11 : un article retiré à la main se reporte depuis la zone, avec le motif « retiré à la main »', async () => {
     const { page, depots } = await ouvrirJeu('couloirs')
     await retirerA12(page)
     await boutonZone(page, tm.zone.reporter).trigger('click')
@@ -422,6 +422,7 @@ describe('Plan : articles en trop et articles retirés à la main (RG-10, 5.7)',
     expect(page.find('.bandeau-depassement').exists()).toBe(false)
     const attente = (await depots.attente.lister()).filter((e) => e.tourneeOrigineId === T118)
     expect(attente).toHaveLength(1)
+    expect(attente[0]?.motif).toBe('retireALaMain')
   })
 
   it('RG-10 : Ctrl + Z après un retrait rend aussi la liste des retirés', async () => {

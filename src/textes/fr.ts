@@ -683,10 +683,11 @@ export const textes = {
   attente: {
     titre: "Liste d'attente",
     intro:
-      'Commandes et articles reportés après un dépassement (RG-11) ou un signalement (RG-13), à affecter à une prochaine tournée.',
+      'Commandes et articles reportés après un dépassement, un retrait à la main (RG-11) ou un signalement (RG-13), à affecter à une prochaine tournée.',
     filtre: 'Filtrer par motif',
     tous: (n: number) => `Tous · ${n}`,
     depassement: 'Dépassement',
+    retireALaMain: 'Retiré à la main',
     signalement: 'Signalement',
     legende: 'Éléments en attente',
     colonnes: {
@@ -702,6 +703,8 @@ export const textes = {
       camion
         ? `Ne rentrait pas dans le ${camion} (RG-10, RG-11)`
         : 'Ne rentrait pas dans le camion (RG-10, RG-11)',
+    motifRetireALaMain:
+      'Retiré du plan à la main, puis reporté depuis « Articles à placer » (RG-11)',
     motifSignalement:
       'Retiré au chargement après un signalement ; la commande est partie incomplète (RG-12, RG-13)',
     reporteLe: (date: string) => `Reporté le ${date}`,

@@ -67,6 +67,7 @@ export const statutPlacement = correspondance<StatutPlacement, string>({
 
 export const motifAttente = correspondance<MotifAttente, string>({
   depassement: 'depassement',
+  retireALaMain: 'retire_a_la_main',
   signalement: 'signalement',
 })
 

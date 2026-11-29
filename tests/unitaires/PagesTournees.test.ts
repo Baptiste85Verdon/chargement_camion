@@ -382,6 +382,29 @@ describe('Liste d’attente (capture 10)', () => {
     expect(await depots.commandes.listerSansTournee()).toEqual([])
   })
 
+  it('RG-11 : montre le motif « retiré à la main » d’un article reporté depuis la zone, et le filtre', async () => {
+    const depots = depotsDemarrage()
+    const [premiere] = await depots.commandes.listerParTournee(T118)
+    const ligne = premiere?.lignes[0]
+    if (!premiere || !ligne) throw new Error('Commande introuvable')
+    await depots.attente.reporterArticles(
+      T118,
+      [{ ligneCommandeId: ligne.id, quantite: 1 }],
+      'retireALaMain',
+    )
+    const { page } = await monterPage('/attente', depots)
+    const retire = page.findAll('tbody tr').find((l) => l.text().includes(a.retireALaMain))
+    expect(retire?.text()).toContain(a.motifRetireALaMain)
+    expect(retire?.text()).toContain('T-2026-118')
+
+    const option = page
+      .findAll('input[type="radio"]')
+      .find((r) => (r.element as HTMLInputElement).value === 'retireALaMain')
+    await option?.setValue(true)
+    expect(page.findAll('tbody tr')).toHaveLength(1)
+    expect(page.find('tbody tr').text()).toContain(a.retireALaMain)
+  })
+
   it('filtre par motif', async () => {
     const { page } = await monterPage('/attente')
     const signalement = page

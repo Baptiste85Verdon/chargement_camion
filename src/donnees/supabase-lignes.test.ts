@@ -13,6 +13,7 @@ import {
   ligneCommandeVersLigne,
   orientation,
   placementDepuisLigne,
+  motifAttente,
   placementPourAjustement,
   unitesRetireesPourBase,
   placementVersLigne,
@@ -197,6 +198,11 @@ describe('conversions Supabase', () => {
       ajusteALaMain: true,
       unitesRetirees: [{ ligneCommandeId: 'l1', numeroUnite: 2 }],
     })
+  })
+
+  it('RG-11 : traduit le motif « retiré à la main » vers la base et retour', () => {
+    expect(motifAttente.versBase('retireALaMain')).toBe('retire_a_la_main')
+    expect(motifAttente.versDomaine('retire_a_la_main')).toBe('retireALaMain')
   })
 
   it('RG-10 : prépare les unités retirées à la main pour la fonction ajuster_plan', () => {

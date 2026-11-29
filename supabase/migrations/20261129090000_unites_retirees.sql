@@ -1,5 +1,5 @@
 -- Articles retirés à la main et articles en trop (prototype 2, étape P2-5 ;
--- cahier technique 5.7 ; RG-10).
+-- cahier technique 3 et 5.7 ; RG-10, RG-11).
 --
 -- Une unité de la tournée sans placement dans la version est dans la zone
 -- « Articles à placer ». Elle y est pour l'une de deux raisons :
@@ -36,6 +36,20 @@ comment on column public.plan_chargement.unites_retirees is
 -- existe déjà. V1 sans compte (RG-17) : politique ouverte, à durcir avec les
 -- comptes.
 grant update (unites_retirees) on public.plan_chargement to anon;
+
+-- ---------------------------------------------------------------------------
+-- Motif « retiré à la main » dans la liste d'attente (RG-11)
+-- ---------------------------------------------------------------------------
+-- Un article retiré à la main peut être reporté depuis la zone « Articles à
+-- placer ». Ce n'est ni un dépassement ni un signalement : il a son motif.
+-- La contrainte CHECK du schéma initial, sans nom, a reçu le nom par défaut
+-- de PostgreSQL ; on la remplace par une contrainte nommée. Les fonctions
+-- reporter_articles et reporter_commande prennent le motif en texte : rien à
+-- changer chez elles, la contrainte suffit à refuser un motif inconnu.
+alter table public.element_attente drop constraint element_attente_motif_check;
+alter table public.element_attente
+  add constraint element_attente_motif_connu
+  check (motif in ('depassement', 'retire_a_la_main', 'signalement'));
 
 -- ---------------------------------------------------------------------------
 -- ajuster_plan, avec la liste des unités retirées
