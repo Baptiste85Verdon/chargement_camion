@@ -121,6 +121,19 @@ export interface PlanChargement {
    * Seule la dernière version d'une tournée peut l'être.
    */
   ajusteALaMain: boolean
+  /**
+   * Unités sans place dans le camion parce qu'on les a retirées à la main
+   * (cahier technique 5.7). Les autres unités sans place sont « en trop » :
+   * le dernier calcul, ou un « Placer », ne leur a trouvé aucune place (RG-10).
+   * Vide pour une version calculée.
+   */
+  unitesRetirees: UniteRetiree[]
+}
+
+/** Une unité de la tournée, désignée comme dans un placement : sa ligne et son numéro. */
+export interface UniteRetiree {
+  ligneCommandeId: string
+  numeroUnite: number
 }
 
 /** Statut d'une étape de chargement (section 3). */

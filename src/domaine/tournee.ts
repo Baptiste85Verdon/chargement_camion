@@ -15,6 +15,7 @@ import type {
   FicheArticle,
   LigneDeCommande,
   PlacementEnregistre,
+  UniteRetiree,
 } from './modele'
 import { optimiser } from './optimiser'
 import type { Camion, Placement, UnitePreparee } from './types'
@@ -198,15 +199,26 @@ export type PlacementAjuste = PlacementCalcule & { id?: string }
  *   et reste à faire.
  * Une unité absente du plan (retirée vers la zone) n'apparaît pas : le dépôt
  * supprime son placement.
+ *
+ * `retirees` : les unités retirées à la main (5.7), par leur identifiant.
+ * Une unité remise dans le camion n'est plus retirée : elle est écartée.
  */
 export function dispositionAjustee(
   plan: Placement[],
   enregistres: PlacementEnregistre[],
   unites: UnitePreparee[],
-): PlacementAjuste[] {
+  retirees: readonly string[],
+): { placements: PlacementAjuste[]; unitesRetirees: UniteRetiree[] } {
   const parUnite = new Map(enregistres.map((e) => [`${e.ligneCommandeId}-${e.numeroUnite}`, e]))
   const parId = new Map(unites.map((u) => [u.id, u]))
-  return plan.map((p) => {
+  const places = new Set(plan.map((p) => p.uniteId))
+  const unitesRetirees = retirees.flatMap((id) => {
+    const unite = parId.get(id)
+    return unite && !places.has(id)
+      ? [{ ligneCommandeId: unite.ligneCommandeId, numeroUnite: unite.numero }]
+      : []
+  })
+  const placements = plan.map((p): PlacementAjuste => {
     const unite = parId.get(p.uniteId)
     if (!unite) throw new Error(`Unité inconnue : ${p.uniteId}`)
     const deja = parUnite.get(p.uniteId)
@@ -221,4 +233,39 @@ export function dispositionAjustee(
     }
     return deja ? { id: deja.id, ...place, statut: deja.statut } : { ...place, statut: 'aFaire' }
   })
+  return { placements, unitesRetirees }
+}
+
+/**
+ * Sépare les articles de la zone « Articles à placer » (5.7 ; RG-10) :
+ * - « en trop » : le dernier calcul, ou un « Placer », ne leur a trouvé aucune
+ *   place. Seuls ceux-là comptent dans le bandeau de dépassement ;
+ * - « retirés à la main » : ils sont dans la liste de la version.
+ * Une unité de la liste qui n'est plus à placer (remise, ligne reportée ou
+ * supprimée) est ignorée.
+ */
+export function classerAPlacer(
+  aPlacer: UnitePreparee[],
+  unitesRetirees: readonly UniteRetiree[],
+): { enTrop: UnitePreparee[]; retirees: UnitePreparee[] } {
+  const ids = new Set(unitesRetirees.map((u) => `${u.ligneCommandeId}-${u.numeroUnite}`))
+  return {
+    enTrop: aPlacer.filter((u) => !ids.has(u.id)),
+    retirees: aPlacer.filter((u) => ids.has(u.id)),
+  }
+}
+
+/**
+ * La liste des unités retirées à la main après un changement (5.7 ; RG-10) :
+ * - `retires` : les unités qu'on vient de retirer du camion s'y ajoutent ;
+ * - `sansPlace` : les unités qu'un « Placer » n'a pas pu remettre en sortent,
+ *   elles deviennent « en trop ».
+ * Une unité remise dans le camion en sort aussi, mais c'est
+ * `dispositionAjustee` qui l'écarte, puisqu'elle a un placement.
+ */
+export function retireesApres(
+  avant: readonly string[],
+  { retires = [], sansPlace = [] }: { retires?: readonly string[]; sansPlace?: readonly string[] },
+): string[] {
+  return [...new Set([...avant, ...retires])].filter((id) => !sansPlace.includes(id))
 }

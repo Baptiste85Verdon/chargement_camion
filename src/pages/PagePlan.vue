@@ -45,7 +45,14 @@ import { mesurerEquilibre, type MesureEquilibre } from '@/domaine/equilibre'
 import type { FicheArticle, ModeleCamion, PlanChargement, Tournee } from '@/domaine/modele'
 import { placerDepuisZone, proposerPlaces } from '@/domaine/places'
 import { type Vue, vuesOuVisible } from '@/domaine/projection'
-import { dispositionAjustee, lignesReportees, lirePlan, regrouperParLigne } from '@/domaine/tournee'
+import {
+  classerAPlacer,
+  dispositionAjustee,
+  lignesReportees,
+  lirePlan,
+  regrouperParLigne,
+  retireesApres,
+} from '@/domaine/tournee'
 import type { Orientation, Placement, RegleEnfreinte } from '@/domaine/types'
 import type { CommandeAvecLignes, PlanAvecPlacements } from '@/donnees/depots'
 import { ErreurDonnees } from '@/donnees/erreurs'
@@ -221,7 +228,7 @@ const sousTitre = computed(() => {
   const caisse = [c.longueur, c.largeur, c.hauteur].map(formaterMillimetres).join(' × ')
   return [
     t.resume(c.nom, caisse, commandes.value.length, placements.value.length),
-    lecture.value.aPlacer.length > 0 ? t.enTrop(lecture.value.aPlacer.length) : '',
+    enTrop.value.length > 0 ? t.enTrop(enTrop.value.length) : '',
     t.version(v.version, formaterDate(v.calculeLe)),
     v.ajusteALaMain ? t.manuel.ajusteeALaMain : '',
   ]
@@ -467,25 +474,42 @@ const explicationCalage = computed(() => {
 // --- Dépassement (RG-10, 5.7) ------------------------------------------------------
 
 /**
- * Articles sans place dans le plan (5.7) : en trop après le calcul (RG-10), ou
- * dont la ligne a changé depuis. Leur repère suit ceux des articles placés.
+ * Articles retirés à la main (5.7), par leur identifiant : la version les
+ * garde. Les autres articles sans place sont en trop (RG-10).
+ */
+const retireesIds = computed(() =>
+  classerAPlacer(lecture.value.aPlacer, versionPlan.value?.unitesRetirees ?? []).retirees.map(
+    (u) => u.id,
+  ),
+)
+
+/**
+ * Articles sans place dans le plan (5.7), dans la zone « Articles à placer » :
+ * retirés à la main, ou en trop (RG-10) — sans place au dernier calcul ou
+ * après un « Placer », ou dont la ligne a changé depuis. Leur repère suit
+ * ceux des articles placés.
  */
 const aPlacer = computed(() => {
   const ligneVersArticle = new Map(
     commandes.value.flatMap((c) => c.lignes.map((l) => [l.id, l.articleId] as const)),
   )
+  const retirees = new Set(retireesIds.value)
   return lecture.value.aPlacer.map((unite, i) => ({
     unite,
     repere: repereArticle(placements.value.length + i + 1),
     nom:
       articles.value.find((a) => a.id === ligneVersArticle.get(unite.ligneCommandeId))?.nom ?? '',
     code: codeCommande.value.get(unite.commandeId) ?? 0,
+    retiree: retirees.has(unite.id),
   }))
 })
 
+/** Les seuls articles du dépassement : ceux qui n'ont trouvé aucune place (RG-10). */
+const enTrop = computed(() => aPlacer.value.filter((a) => !a.retiree))
+
 /** Commandes concernées par le dépassement, avec leur nombre d'articles. */
 const commandesEnTrop = computed(() =>
-  [...new Set(aPlacer.value.map((a) => a.unite.commandeId))].map((id) => ({
+  [...new Set(enTrop.value.map((a) => a.unite.commandeId))].map((id) => ({
     id,
     code: `C${codeCommande.value.get(id) ?? 0}`,
     articles: unites.value.filter((u) => u.commandeId === id).length,
@@ -493,16 +517,16 @@ const commandesEnTrop = computed(() =>
 )
 
 const texteDepassement = computed(() =>
-  aPlacer.value.length
+  enTrop.value.length
     ? t.depassement.titre(
-        aPlacer.value.length,
+        enTrop.value.length,
         commandesEnTrop.value.map((c) => c.code).join(' et '),
       )
     : '',
 )
 
 const detailDepassement = computed(() =>
-  aPlacer.value
+  enTrop.value
     .map((a) => `${a.repere} ${a.nom} (${formaterDimensions(a.unite.dims)} mm)`)
     .join(', '),
 )
@@ -554,8 +578,8 @@ async function relancer() {
 
 /** « Reporter les articles en trop » : une ligne reportée en partie est scindée. */
 async function reporterEnTrop() {
-  const n = aPlacer.value.length
-  const reports = regrouperParLigne(aPlacer.value.map((a) => a.unite))
+  const n = enTrop.value.length
+  const reports = regrouperParLigne(enTrop.value.map((a) => a.unite))
   await agir(async () => {
     await depots.attente.reporterArticles(props.id, reports, 'depassement')
     return t.depassement.articlesReportes(n)
@@ -647,8 +671,6 @@ const refus = ref<(MessageRefus & { retires: string[]; aRetirerAussi: string[] }
 
 /** Orientation de chaque article de la zone : celle d'avant son retrait, ou celle choisie (5.7). */
 const orientationsZone = ref<Partial<Record<string, Orientation>>>({})
-/** Articles retirés pendant la visite : la zone les dit « retirés ». */
-const retiresIci = ref<Set<string>>(new Set())
 
 /** Déplacement au clavier en cours (5.3) : Entrée valide, Échap annule. */
 const enCours = ref<{ uniteId: string; pose: Pose } | null>(null)
@@ -663,7 +685,6 @@ function oublierAjustements() {
   placesProposees.value = null
   refus.value = null
   orientationsZone.value = {}
-  retiresIci.value = new Set()
 }
 
 // Choisir un autre article abandonne le déplacement en cours.
@@ -720,6 +741,7 @@ async function enregistrerAjustement(
   libelle: string | null,
   texte: () => string,
   focus: string | null,
+  retirees: readonly string[] = retireesIds.value,
 ): Promise<void> {
   const v = versionPlan.value
   const e = enregistre.value
@@ -729,14 +751,17 @@ async function enregistrerAjustement(
   refus.value = null
   annonce.value = ''
   const avant = placements.value
+  const retireesAvant = retireesIds.value
   const statutAvant = mesure.value.etapes.length ? mesure.value.statut : null
   const calageAvant = texteCalage.value
   try {
+    const disposition = dispositionAjustee(nouveau, e.placements, unites.value, retirees)
     enregistre.value = await depots.plans.ajuster(
       v.id,
-      dispositionAjustee(nouveau, e.placements, unites.value),
+      disposition.placements,
+      disposition.unitesRetirees,
     )
-    if (libelle) historique.empiler({ planId: v.id, avant, libelle })
+    if (libelle) historique.empiler({ planId: v.id, avant, retirees: retireesAvant, libelle })
     const statut = mesure.value.etapes.length ? mesure.value.statut : null
     message.value = [
       texte(),
@@ -920,13 +945,13 @@ async function retirerArticles(ids: string[]) {
     const p = placements.value.find((x) => x.uniteId === id)
     if (p) orientationsZone.value[id] = p.orientation
   }
-  retiresIci.value = new Set([...retiresIci.value, ...ids])
   selection.value = []
   await enregistrerAjustement(
     r.plan,
     tm.historique.retrait(reperes),
     () => tm.fait.retire(reperes, ids.length),
     null,
+    retireesApres(retireesIds.value, { retires: ids }),
   )
 }
 
@@ -970,9 +995,20 @@ function changerOrientationZone(uniteId: string) {
  * Ce que la zone dit d'un article : retiré pendant la visite, en trop après
  * le calcul (RG-10), ou simplement à placer sur un plan ajusté.
  */
-function mentionZone(uniteId: string): string {
-  if (retiresIci.value.has(uniteId)) return tm.retire
-  return versionPlan.value?.ajusteALaMain ? tm.aPlacer : t.aPlacer.enTrop
+function mentionZone(a: { retiree: boolean }): string {
+  return a.retiree ? tm.retire : t.aPlacer.enTrop
+}
+
+/**
+ * « Reporter » un article retiré à la main (5.7) : il rejoint la liste
+ * d'attente, comme un article en trop (RG-11).
+ */
+async function reporterRetire(unite: (typeof aPlacer.value)[number]['unite']) {
+  const r = repere(unite.id)
+  await agir(async () => {
+    await depots.attente.reporterArticles(props.id, regrouperParLigne([unite]), 'depassement')
+    return tm.fait.reporte(r)
+  })
 }
 
 /** R sur un article de la zone change son orientation (5.7). */
@@ -1038,7 +1074,6 @@ function oublierZone(ids: string[]) {
   orientationsZone.value = Object.fromEntries(
     Object.entries(orientationsZone.value).filter(([id]) => !ids.includes(id)),
   )
-  retiresIci.value = new Set([...retiresIci.value].filter((id) => !ids.includes(id)))
 }
 
 /** Une marque « + » choisie : l'article y est déplacé, ou remis depuis la zone. */
@@ -1093,9 +1128,18 @@ async function placer(ids: string[]) {
     ),
     ...r.restants.map((id) => t.ajustement.placementZone.sansPlace(avant.get(id) ?? id)),
   ]
+  // Un article retiré à la main qui ne trouve plus de place devient en trop (RG-10).
+  const devenusEnTrop = r.restants.filter((id) => retireesIds.value.includes(id))
+  const retirees = retireesApres(retireesIds.value, { sansPlace: r.restants })
+  if (devenusEnTrop.length > 0) details.push(tm.fait.devenuEnTrop(devenusEnTrop.length))
   const [seul] = r.places
   if (seul === undefined) {
-    message.value = details.join(' ')
+    // Rien n'a bougé : seule la liste des retirés change, s'il le faut.
+    if (devenusEnTrop.length > 0) {
+      await enregistrerAjustement(placements.value, null, () => details.join(' '), null, retirees)
+    } else {
+      message.value = details.join(' ')
+    }
     return
   }
   oublierZone(r.places)
@@ -1106,6 +1150,7 @@ async function placer(ids: string[]) {
       : tm.historique.placementZone,
     () => [tm.fait.places(r.places.length), ...details].join(' '),
     r.places.length === 1 ? seul : null,
+    retirees,
   )
 }
 
@@ -1131,6 +1176,7 @@ async function annuler() {
     null,
     () => tm.fait.annule(changement.libelle),
     selection.value.length === 1 ? (selection.value[0] ?? null) : null,
+    changement.retirees,
   )
 }
 
@@ -1336,7 +1382,7 @@ function clavierPage(evenement: KeyboardEvent) {
 
     <!-- Dépassement (RG-10, RG-11, 5.7). -->
     <Bandeau
-      v-if="aPlacer.length"
+      v-if="enTrop.length"
       ton="alerte"
       class="bandeau-depassement"
       :titre="texteDepassement"
@@ -1347,7 +1393,7 @@ function clavierPage(evenement: KeyboardEvent) {
       <template v-if="modifiable" #actions>
         <div class="depassement__actions">
           <Bouton variante="principal" :desactive="occupe" @click="reporterEnTrop">
-            {{ t.depassement.reporterEnTrop(aPlacer.length) }}
+            {{ t.depassement.reporterEnTrop(enTrop.length) }}
           </Bouton>
           <Bouton
             v-for="c in commandesEnTrop"
@@ -1503,7 +1549,7 @@ function clavierPage(evenement: KeyboardEvent) {
                 <span class="a-placer__texte">
                   {{ a.nom }} <span class="donnees a-placer__repere">{{ a.repere }}</span>
                   <span class="a-placer__detail donnees">
-                    {{ formaterDimensions(a.unite.dims) }} mm · {{ mentionZone(a.unite.id) }}
+                    {{ formaterDimensions(a.unite.dims) }} mm · {{ mentionZone(a) }}
                   </span>
                   <span v-if="ajustable" class="a-placer__detail">
                     {{ tm.zone.pose(enPhrase(orientationZone(a.unite.id))) }}
@@ -1526,13 +1572,19 @@ function clavierPage(evenement: KeyboardEvent) {
                     {{ tm.placer
                     }}<span class="visuellement-cache">{{ tm.zone.placerSuite(a.repere) }}</span>
                   </Bouton>
+                  <Bouton
+                    v-if="a.retiree"
+                    taille="petite"
+                    :desactive="occupe"
+                    @click="reporterRetire(a.unite)"
+                  >
+                    {{ tm.zone.reporter
+                    }}<span class="visuellement-cache">{{ tm.zone.reporterSuite(a.repere) }}</span>
+                  </Bouton>
                 </span>
               </li>
             </ul>
-            <p
-              v-if="aPlacer.some((a) => mentionZone(a.unite.id) === t.aPlacer.enTrop)"
-              class="note"
-            >
+            <p v-if="enTrop.length" class="note">
               {{ t.aPlacer.note }}
             </p>
           </template>

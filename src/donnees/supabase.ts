@@ -29,6 +29,7 @@ import {
   ligneCommandePourEnregistrement,
   placementDepuisLigne,
   placementPourAjustement,
+  unitesRetireesPourBase,
   placementVersLigne,
   planDepuisLigne,
   statutPlacement,
@@ -314,11 +315,12 @@ function depotPlans(client: SupabaseClient): PlanRepository {
      * …_ajustement_manuel.sql) fait tout dans une transaction. Si un contrôle
      * échoue, rien n'est enregistré.
      */
-    async ajuster(planId, placements) {
+    async ajuster(planId, placements, unitesRetirees) {
       const reponse = resultat<{ plan: LignePlan; placements: LignePlacement[] }>(
         await client.rpc('ajuster_plan', {
           p_plan_id: planId,
           p_placements: placements.map(placementPourAjustement),
+          p_unites_retirees: unitesRetireesPourBase(unitesRetirees),
         }),
       )
       return {

@@ -584,9 +584,10 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
           return { t, ligneId, ...version }
         }
 
-        it('une version calculée n’est pas ajustée à la main', async () => {
+        it('une version calculée n’est pas ajustée à la main, et n’a aucune unité retirée', async () => {
           const { plan } = await versionCalculee()
           expect(plan.ajusteALaMain).toBe(false)
+          expect(plan.unitesRetirees).toEqual([])
         })
 
         it('modifie, supprime et ajoute des placements en une opération, et marque la version', async () => {
@@ -596,10 +597,14 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
 
           // L'unité 2 descend au plancher et passe au rang 1 ; l'unité 1 est
           // retirée ; l'unité 3, qui était à placer, est remise au rang 2.
-          const ajuste = await depots.plans.ajuster(plan.id, [
-            { ...u2, x: 2500, z: 0, rang: 1 },
-            { ...poser(ligneId, 2), numeroUnite: 3, y: 1200 },
-          ])
+          const ajuste = await depots.plans.ajuster(
+            plan.id,
+            [
+              { ...u2, x: 2500, z: 0, rang: 1 },
+              { ...poser(ligneId, 2), numeroUnite: 3, y: 1200 },
+            ],
+            [],
+          )
 
           expect(ajuste.plan).toEqual({ ...plan, ajusteALaMain: true })
           expect(ajuste.placements.map((p) => [p.rang, p.numeroUnite, p.x, p.y, p.z])).toEqual([
@@ -616,10 +621,14 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
           const { plan, placements } = await versionCalculee()
           const [u1, u2] = placements
           if (!u1 || !u2) throw new Error('version incomplète')
-          const ajuste = await depots.plans.ajuster(plan.id, [
-            { ...u1, rang: 2 },
-            { ...u2, rang: 1 },
-          ])
+          const ajuste = await depots.plans.ajuster(
+            plan.id,
+            [
+              { ...u1, rang: 2 },
+              { ...u2, rang: 1 },
+            ],
+            [],
+          )
           expect(ajuste.placements.map((p) => [p.rang, p.numeroUnite])).toEqual([
             [1, 2],
             [2, 1],
@@ -628,7 +637,7 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
 
         it('accepte de retirer tous les articles', async () => {
           const { t, plan } = await versionCalculee()
-          const ajuste = await depots.plans.ajuster(plan.id, [])
+          const ajuste = await depots.plans.ajuster(plan.id, [], [])
           expect(ajuste).toEqual({ plan: { ...plan, ajusteALaMain: true }, placements: [] })
           expect((await depots.plans.obtenirDernier(t.id))?.placements).toEqual([])
         })
@@ -636,7 +645,9 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
         it('refuse d’ajuster une version qui n’est pas la dernière, sans rien changer', async () => {
           const { t, plan, placements } = await versionCalculee()
           await depots.plans.enregistrerVersion(t.id, [])
-          await expect(depots.plans.ajuster(plan.id, placements.slice(1))).rejects.toMatchObject({
+          await expect(
+            depots.plans.ajuster(plan.id, placements.slice(1), []),
+          ).rejects.toMatchObject({
             code: 'contrainte',
           })
           expect(await depots.plans.obtenirVersion(plan.id)).toEqual({ plan, placements })
@@ -648,7 +659,7 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
           const etranger = placements[0]
           if (!etranger) throw new Error('version incomplète')
           await expect(
-            depots.plans.ajuster(derniere.plan.id, [{ ...etranger, rang: 1 }]),
+            depots.plans.ajuster(derniere.plan.id, [{ ...etranger, rang: 1 }], []),
           ).rejects.toMatchObject({ code: 'introuvable' })
           expect(await depots.plans.obtenirVersion(derniere.plan.id)).toEqual(derniere)
         })
@@ -661,7 +672,7 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
             [ligne((await depots.articles.lister())[0]?.id ?? '')],
           )
           await expect(
-            depots.plans.ajuster(plan.id, [...placements, poser(lignes[0]?.id ?? '', 3)]),
+            depots.plans.ajuster(plan.id, [...placements, poser(lignes[0]?.id ?? '', 3)], []),
           ).rejects.toMatchObject({ code: 'introuvable' })
           expect(await depots.plans.obtenirVersion(plan.id)).toEqual({ plan, placements })
         })
@@ -671,23 +682,61 @@ export function verifierContratDepots(nom: string, fabrique: () => Depots | Prom
           const [u1, u2] = placements
           if (!u1 || !u2) throw new Error('version incomplète')
           await expect(
-            depots.plans.ajuster(plan.id, [u1, { ...u2, rang: 1 }]),
+            depots.plans.ajuster(plan.id, [u1, { ...u2, rang: 1 }], []),
           ).rejects.toMatchObject({ code: 'doublon' })
           expect(await depots.plans.obtenirVersion(plan.id)).toEqual({ plan, placements })
         })
 
         it('refuse une version inconnue', async () => {
           await expect(
-            depots.plans.ajuster('00000000-0000-4000-8000-000000000000', []),
+            depots.plans.ajuster('00000000-0000-4000-8000-000000000000', [], []),
           ).rejects.toMatchObject({ code: 'introuvable' })
         })
 
         it('la version suivante repart non ajustée ; la version ajustée reste consultable', async () => {
           const { t, plan } = await versionCalculee()
-          const ajuste = await depots.plans.ajuster(plan.id, [])
+          const ajuste = await depots.plans.ajuster(plan.id, [], [])
           const { plan: suivante } = await depots.plans.enregistrerVersion(t.id, [])
           expect(suivante.ajusteALaMain).toBe(false)
           expect(await depots.plans.obtenirVersion(plan.id)).toEqual(ajuste)
+        })
+
+        it('RG-10 : enregistre les unités retirées à la main avec la version, puis les remplace', async () => {
+          const { t, ligneId, plan, placements } = await versionCalculee()
+          const [u1, u2] = placements
+          if (!u1 || !u2) throw new Error('version incomplète')
+          // L'unité 1 est retirée à la main ; l'unité 3 reste en trop.
+          const ajuste = await depots.plans.ajuster(
+            plan.id,
+            [u2],
+            [{ ligneCommandeId: ligneId, numeroUnite: 1 }],
+          )
+          expect(ajuste.plan.unitesRetirees).toEqual([{ ligneCommandeId: ligneId, numeroUnite: 1 }])
+          expect((await depots.plans.obtenirDernier(t.id))?.plan.unitesRetirees).toEqual([
+            { ligneCommandeId: ligneId, numeroUnite: 1 },
+          ])
+          // L'ajustement suivant remplace la liste.
+          // L'unité 1 est remise : son placement est nouveau, sans id.
+          const remis = await depots.plans.ajuster(
+            plan.id,
+            [{ ...poser(ligneId, 1), numeroUnite: 1 }, u2],
+            [],
+          )
+          expect(remis.plan.unitesRetirees).toEqual([])
+          // Une nouvelle version repart sans unité retirée.
+          await depots.plans.ajuster(plan.id, [u2], [{ ligneCommandeId: ligneId, numeroUnite: 1 }])
+          const { plan: suivante } = await depots.plans.enregistrerVersion(t.id, [])
+          expect(suivante.unitesRetirees).toEqual([])
+        })
+
+        it('RG-10 : refuse une unité à la fois placée et retirée, sans rien changer', async () => {
+          const { ligneId, plan, placements } = await versionCalculee()
+          await expect(
+            depots.plans.ajuster(plan.id, placements, [
+              { ligneCommandeId: ligneId, numeroUnite: 1 },
+            ]),
+          ).rejects.toMatchObject({ code: 'contrainte' })
+          expect(await depots.plans.obtenirVersion(plan.id)).toEqual({ plan, placements })
         })
       })
 

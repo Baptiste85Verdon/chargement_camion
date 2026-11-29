@@ -8,7 +8,16 @@ import type { Depots } from '@/donnees/depots'
 import { CLE_AIMANTATION } from '@/donnees/preferences'
 import { textes } from '@/textes/fr'
 import { monterPage } from './monter-page'
-import { annonces, bouton, carte, ouvrirJeu, T118, texte } from './plan-aides'
+import {
+  annonces,
+  bouton,
+  carte,
+  ouvrirAvec,
+  ouvrirJeu,
+  placementsDuJeu,
+  T118,
+  texte,
+} from './plan-aides'
 
 const t = textes.plan
 const tm = t.manuel
@@ -329,5 +338,98 @@ describe('Plan : aimantation, plans ajustables et relance (RG-20, RG-22, décisi
     expect(nouvelle.plan.ajusteALaMain).toBe(false)
     // Nouvelle version : l'historique est vidé (décision 4).
     expect(bouton(page, tm.annuler).attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('Plan : articles en trop et articles retirés à la main (RG-10, 5.7)', () => {
+  /** Retire A12 (le carton de C2) par la carte de l'article sélectionné. */
+  async function retirerA12(page: VueWrapper) {
+    await selectionner(page, 'A12')
+    await bouton(carte(page, t.selection), tm.retirer).trigger('click')
+    await flushPromises()
+  }
+
+  /** Un bouton de la zone, par le début de son nom visible. */
+  function boutonZone(page: VueWrapper, debut: string) {
+    const b = zone(page)
+      .findAll('button')
+      .find((x) => texte(x).startsWith(debut))
+    if (!b) throw new Error(`Bouton « ${debut} » introuvable dans la zone`)
+    return b
+  }
+
+  it('RG-10 : un article retiré à la main est dans la zone avec sa mention, sans bandeau de dépassement, même après rechargement', async () => {
+    const { page, depots } = await ouvrirJeu('couloirs')
+    await retirerA12(page)
+    expect(texte(zone(page))).toContain(tm.retire)
+    expect(page.find('.bandeau-depassement').exists()).toBe(false)
+    expect(texte(page.find('.entete-page'))).not.toContain('en trop')
+
+    page.unmount()
+    const { page: rechargee } = await monterPage(`/tournees/${T118}/plan`, depots)
+    expect(texte(zone(rechargee))).toContain(tm.retire)
+    expect(rechargee.find('.bandeau-depassement').exists()).toBe(false)
+  })
+
+  it('RG-10 : un article en trop au calcul reste dans le bandeau de dépassement quand on ajuste un autre article', async () => {
+    // Le plan de « couloirs » sans A12 : le carton est en trop.
+    const { page } = await ouvrirAvec(async (d) =>
+      (await placementsDuJeu(d, 'couloirs')).filter((p) => p.rang !== 12),
+    )
+    expect(texte(page.find('.bandeau-depassement'))).toContain('1 article de C2')
+    await selectionner(page, 'A07')
+    await bouton(carte(page, t.selection), tm.retirer).trigger('click')
+    await flushPromises()
+
+    // A07 est retiré à la main ; le carton reste seul en trop.
+    expect(texte(page.find('.bandeau-depassement'))).toContain('1 article de C2')
+    const mentions = zone(page)
+      .findAll('.a-placer__article')
+      .map((a) => texte(a))
+    expect(mentions.filter((m) => m.includes(t.aPlacer.enTrop))).toHaveLength(1)
+    expect(mentions.filter((m) => m.includes(tm.retire))).toHaveLength(1)
+  })
+
+  it('RG-10 : un article retiré qui ne trouve plus de place en le remettant devient en trop', async () => {
+    const { page, depots } = await ouvrirJeu('couloirs')
+    await retirerA12(page)
+    page.unmount()
+    // Le carton est devenu plus long que la caisse : il n'a plus aucune place.
+    const carton = (await depots.articles.lister()).find((a) =>
+      a.nom.startsWith('Carton de quincaillerie'),
+    )
+    if (!carton) throw new Error('Carton introuvable')
+    await depots.articles.enregistrer({ ...carton, dimsEmballees: { l: 8000, w: 600, h: 600 } })
+
+    const { page: rechargee } = await monterPage(`/tournees/${T118}/plan`, depots)
+    expect(texte(zone(rechargee))).toContain(tm.retire)
+    await boutonZone(rechargee, tm.placer).trigger('click')
+    await flushPromises()
+
+    expect(annonces(rechargee)).toContain(tm.fait.devenuEnTrop(1))
+    expect(texte(zone(rechargee))).toContain(t.aPlacer.enTrop)
+    expect(texte(rechargee.find('.bandeau-depassement'))).toContain('1 article de C2')
+    expect((await dernier(depots)).plan.unitesRetirees).toEqual([])
+  })
+
+  it('RG-11 : un article retiré à la main se reporte depuis la zone', async () => {
+    const { page, depots } = await ouvrirJeu('couloirs')
+    await retirerA12(page)
+    await boutonZone(page, tm.zone.reporter).trigger('click')
+    await flushPromises()
+
+    expect(texte(zone(page))).toContain(t.aPlacer.vide)
+    expect(page.find('.bandeau-depassement').exists()).toBe(false)
+    const attente = (await depots.attente.lister()).filter((e) => e.tourneeOrigineId === T118)
+    expect(attente).toHaveLength(1)
+  })
+
+  it('RG-10 : Ctrl + Z après un retrait rend aussi la liste des retirés', async () => {
+    const { page, depots } = await ouvrirJeu('couloirs')
+    await retirerA12(page)
+    expect((await dernier(depots)).plan.unitesRetirees).toHaveLength(1)
+    await presserPage('z', { ctrlKey: true })
+    expect((await dernier(depots)).plan.unitesRetirees).toEqual([])
+    expect(texte(zone(page))).toContain(t.aPlacer.vide)
   })
 })

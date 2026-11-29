@@ -14,6 +14,8 @@ export interface ChangementAnnulable {
   planId: string
   /** Le plan juste avant le changement, dans l'ordre de chargement. */
   avant: Placement[]
+  /** Les articles retirés à la main juste avant le changement (RG-10). */
+  retirees: string[]
   /** Ce qui sera annulé : « Déplacement de A12 ». */
   libelle: string
 }

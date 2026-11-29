@@ -4,10 +4,12 @@ import type { Commande, FicheArticle, LigneDeCommande, ModeleCamion } from './mo
 import {
   calculerPlan,
   deplacer,
+  classerAPlacer,
   dispositionAjustee,
   lignesReportees,
   lirePlan,
   regrouperParLigne,
+  retireesApres,
   referenceSuivante,
 } from './tournee'
 import { validerPlan } from './validateur'
@@ -278,7 +280,8 @@ describe('dispositionAjustee (cahier technique 5.18)', () => {
       ],
       enregistres,
       unites,
-    )
+      [],
+    ).placements
     expect(disposition).toEqual([
       {
         id: 'p-l2-1',
@@ -313,7 +316,8 @@ describe('dispositionAjustee (cahier technique 5.18)', () => {
       ],
       enregistres,
       unites,
-    )
+      [],
+    ).placements
     expect(disposition[1]).toEqual({
       ligneCommandeId: 'l2',
       numeroUnite: 2,
@@ -331,7 +335,60 @@ describe('dispositionAjustee (cahier technique 5.18)', () => {
       [{ uniteId: 'l1-1', x: 0, y: 0, z: 0, orientation: 'aPlat', rang: 1 }],
       enregistres,
       unites,
-    )
+      [],
+    ).placements
     expect(disposition.map((p) => p.id)).toEqual(['p-l1-1'])
+  })
+
+  it('RG-10 : enregistre les unités retirées à la main par leur ligne et leur numéro', () => {
+    const { unitesRetirees } = dispositionAjustee(
+      [{ uniteId: 'l1-1', x: 0, y: 0, z: 0, orientation: 'aPlat', rang: 1 }],
+      enregistres,
+      unites,
+      ['l2-1'],
+    )
+    expect(unitesRetirees).toEqual([{ ligneCommandeId: 'l2', numeroUnite: 1 }])
+  })
+
+  it('RG-10 : une unité remise dans le camion n’est plus retirée', () => {
+    const { unitesRetirees } = dispositionAjustee(
+      [
+        { uniteId: 'l1-1', x: 0, y: 0, z: 0, orientation: 'aPlat', rang: 1 },
+        { uniteId: 'l2-1', x: 1200, y: 0, z: 0, orientation: 'aPlat', rang: 2 },
+      ],
+      enregistres,
+      unites,
+      ['l2-1', 'l2-2'],
+    )
+    expect(unitesRetirees).toEqual([{ ligneCommandeId: 'l2', numeroUnite: 2 }])
+  })
+})
+
+describe('articles en trop et articles retirés à la main (RG-10, cahier technique 5.7)', () => {
+  const commandes = [{ commande: commande('c2', 2), lignes: [ligne('l2', 'c2', 2)] }]
+  const { aPlacer } = lirePlan(commandes, [palette], [])
+
+  it('RG-10 : un article sans place est en trop, sauf s’il a été retiré à la main', () => {
+    const { enTrop, retirees } = classerAPlacer(aPlacer, [
+      { ligneCommandeId: 'l2', numeroUnite: 2 },
+    ])
+    expect(enTrop.map((u) => u.id)).toEqual(['l2-1'])
+    expect(retirees.map((u) => u.id)).toEqual(['l2-2'])
+  })
+
+  it('RG-10 : ignore une unité retirée qui n’est plus à placer (remise, ou ligne reportée)', () => {
+    const { enTrop, retirees } = classerAPlacer(aPlacer, [
+      { ligneCommandeId: 'l9', numeroUnite: 1 },
+    ])
+    expect(enTrop).toHaveLength(2)
+    expect(retirees).toEqual([])
+  })
+
+  it('RG-10 : un retrait ajoute les articles aux retirés, sans doublon', () => {
+    expect(retireesApres(['l2-1'], { retires: ['l2-1', 'l2-2'] })).toEqual(['l2-1', 'l2-2'])
+  })
+
+  it('RG-10 : un article retiré qui ne trouve plus de place en le remettant devient en trop', () => {
+    expect(retireesApres(['l2-1', 'l2-2'], { sansPlace: ['l2-1'] })).toEqual(['l2-2'])
   })
 })

@@ -335,7 +335,7 @@ export function creerDepotsEnMemoire(initial: ContenuInitial = {}): Depots {
             .map(copie),
         }
       },
-      async ajuster(planId, disposition) {
+      async ajuster(planId, disposition, unitesRetirees) {
         // Tous les contrôles d'abord, pour ne rien changer en cas de refus,
         // comme la transaction de la fonction SQL `ajuster_plan`.
         const plan = plans.get(planId)
@@ -367,10 +367,19 @@ export function creerDepotsEnMemoire(initial: ContenuInitial = {}): Depots {
         ) {
           throw new ErreurDonnees('doublon')
         }
+        // Une unité retirée n'a pas de placement.
+        const placees = new Set(finale.map((p) => `${p.ligneCommandeId}/${p.numeroUnite}`))
+        if (unitesRetirees.some((u) => placees.has(`${u.ligneCommandeId}/${u.numeroUnite}`))) {
+          throw new ErreurDonnees('contrainte')
+        }
 
         for (const p of placements.values()) if (p.planId === planId) placements.delete(p.id)
         for (const p of finale) placements.set(p.id, p)
-        plans.set(planId, { ...plan, ajusteALaMain: true })
+        plans.set(planId, {
+          ...plan,
+          ajusteALaMain: true,
+          unitesRetirees: unitesRetirees.map((u) => ({ ...u })),
+        })
         const ajuste = await this.obtenirVersion(planId)
         if (!ajuste) throw new ErreurDonnees('introuvable')
         return ajuste
@@ -384,6 +393,7 @@ export function creerDepotsEnMemoire(initial: ContenuInitial = {}): Depots {
           calculeLe: new Date().toISOString(),
           aRecalculer: false,
           ajusteALaMain: false,
+          unitesRetirees: [],
         })
         const enregistres = nouveaux
           .map((p) => ecrire(placements, { ...p, planId: plan.id }))

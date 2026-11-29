@@ -14,6 +14,7 @@ import {
   orientation,
   placementDepuisLigne,
   placementPourAjustement,
+  unitesRetireesPourBase,
   placementVersLigne,
   planDepuisLigne,
   tourneeDepuisLigne,
@@ -185,6 +186,7 @@ describe('conversions Supabase', () => {
         calcule_le: '2026-11-19T08:00:00+00:00',
         a_recalculer: false,
         ajuste_a_la_main: true,
+        unites_retirees: [{ ligne_commande_id: 'l1', numero_unite: 2 }],
       }),
     ).toEqual({
       id: 'p1',
@@ -193,7 +195,14 @@ describe('conversions Supabase', () => {
       calculeLe: '2026-11-19T08:00:00+00:00',
       aRecalculer: false,
       ajusteALaMain: true,
+      unitesRetirees: [{ ligneCommandeId: 'l1', numeroUnite: 2 }],
     })
+  })
+
+  it('RG-10 : prépare les unités retirées à la main pour la fonction ajuster_plan', () => {
+    expect(unitesRetireesPourBase([{ ligneCommandeId: 'l1', numeroUnite: 2 }])).toEqual([
+      { ligne_commande_id: 'l1', numero_unite: 2 },
+    ])
   })
 
   it('prépare un placement pour la fonction ajuster_plan, avec son id s’il existe', () => {

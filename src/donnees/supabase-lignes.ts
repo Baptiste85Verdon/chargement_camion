@@ -17,6 +17,7 @@ import type {
   StatutPlacement,
   StatutTournee,
   Tournee,
+  UniteRetiree,
 } from '@/domaine/modele'
 import type { Dimensions, Orientation } from '@/domaine/types'
 import type {
@@ -330,6 +331,14 @@ export interface LignePlan {
   calcule_le: string
   a_recalculer: boolean
   ajuste_a_la_main: boolean
+  /** Colonne jsonb : un tableau, vide pour une version calculée. */
+  unites_retirees: LigneUniteRetiree[]
+}
+
+/** Une unité retirée à la main, telle que la colonne jsonb la garde. */
+export interface LigneUniteRetiree {
+  ligne_commande_id: string
+  numero_unite: number
 }
 
 export function planDepuisLigne(ligne: LignePlan): PlanChargement {
@@ -340,7 +349,16 @@ export function planDepuisLigne(ligne: LignePlan): PlanChargement {
     calculeLe: ligne.calcule_le,
     aRecalculer: ligne.a_recalculer,
     ajusteALaMain: ligne.ajuste_a_la_main,
+    unitesRetirees: ligne.unites_retirees.map((u) => ({
+      ligneCommandeId: u.ligne_commande_id,
+      numeroUnite: u.numero_unite,
+    })),
   }
+}
+
+/** Les unités retirées à la main, pour la fonction SQL `ajuster_plan`. */
+export function unitesRetireesPourBase(unites: UniteRetiree[]): LigneUniteRetiree[] {
+  return unites.map((u) => ({ ligne_commande_id: u.ligneCommandeId, numero_unite: u.numeroUnite }))
 }
 
 export interface LignePlacement {

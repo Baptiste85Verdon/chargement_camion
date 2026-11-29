@@ -533,18 +533,24 @@ export const textes = {
           `${n} ${n > 1 ? 'articles placés' : 'article placé'} dans le camion. Le plan est enregistré.`,
         annule: (libelle: string) => `${libelle} annulé. Le plan est enregistré.`,
         rienAAnnuler: 'Aucun changement à annuler depuis votre arrivée sur la page.',
+        reporte: (repere: string) => `${repere} est dans la liste d'attente.`,
+        devenuEnTrop: (n: number) =>
+          n > 1
+            ? `Ces ${n} articles sont désormais en trop (RG-10).`
+            : 'Cet article est désormais en trop (RG-10).',
         orientationZone: (repere: string, orientation: string) =>
           `${repere} sera placé ${orientation}.`,
         deplacementAnnule: 'Déplacement annulé : l’article reprend sa place.',
         aimantation: (active: boolean) =>
           active ? 'Aimantation activée.' : 'Aimantation désactivée.',
       },
-      retire: 'retiré',
-      aPlacer: 'à placer',
+      retire: 'retiré à la main',
       // Noms accessibles des boutons de la zone : le texte visible, puis l'article.
       zone: {
         choisirSuite: (repere: string) => ` une place pour ${repere}`,
         placerSuite: (repere: string) => ` ${repere}`,
+        reporter: 'Reporter',
+        reporterSuite: (repere: string) => ` ${repere} en liste d'attente`,
         orientation: (repere: string) => `Changer d'orientation de ${repere}`,
         pose: (orientation: string) => `sera placé ${orientation}`,
       },

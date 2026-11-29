@@ -20,6 +20,7 @@ import type {
   PlanChargement,
   StatutPlacement,
   Tournee,
+  UniteRetiree,
 } from '@/domaine/modele'
 
 /** Un objet à enregistrer : sans `id` pour une création, avec pour une modification. */
@@ -173,15 +174,22 @@ export interface PlanRepository {
    * - un placement sans `id` est ajouté (unité remise dans le camion) ;
    * - un placement de la version absent de la liste est supprimé (unité
    *   retirée vers la zone « Articles à placer »).
+   * `unitesRetirees` remplace la liste des unités retirées à la main de la
+   * version (5.7) : une unité sans placement qui n'y est pas est « en trop »
+   * (RG-10).
    * La version est marquée « ajustée à la main ». Rend la version et ses
    * placements par rang.
    * Rejette, sans rien changer : `introuvable` si la version n'existe pas,
    * si un `id` n'est pas un placement de cette version ou si une ligne n'est
    * pas de la tournée ; `contrainte` si la version n'est pas la dernière de
-   * sa tournée ; `doublon` si deux placements ont le même rang ou la même
-   * unité.
+   * sa tournée, ou si une unité est à la fois placée et retirée ; `doublon`
+   * si deux placements ont le même rang ou la même unité.
    */
-  ajuster(planId: string, placements: PlacementAAjuster[]): Promise<PlanAvecPlacements>
+  ajuster(
+    planId: string,
+    placements: PlacementAAjuster[],
+    unitesRetirees: UniteRetiree[],
+  ): Promise<PlanAvecPlacements>
   /** Marque une version « à recalculer » : le camion de la tournée a changé (RG-22). */
   marquerARecalculer(planId: string): Promise<void>
   /** Change le statut d'une étape de chargement (mode quai). */

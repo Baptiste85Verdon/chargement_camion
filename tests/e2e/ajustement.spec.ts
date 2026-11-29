@@ -58,14 +58,18 @@ test.describe('ajuster le plan au clavier (RG-08, RG-09)', () => {
     ).toBeDisabled()
   })
 
-  test('retirer puis placer depuis la zone « Articles à placer » (5.7)', async ({ page }) => {
+  test('RG-10 : retirer puis placer depuis la zone « Articles à placer », sans dépassement (5.7)', async ({
+    page,
+  }) => {
     await ouvrirPlan(page)
     await cadre(page, 'Vue de dessus').getByRole('button', { name: /^A10,/ }).click()
     await page.getByRole('button', { name: 'Retirer du plan' }).click()
 
     const zone = page.locator('section.zone')
     await expect(zone).toContainText('Carton de quincaillerie')
-    await expect(zone).toContainText('retiré')
+    await expect(zone).toContainText('retiré à la main')
+    // Retiré exprès, il n'est pas un dépassement (RG-10).
+    await expect(page.locator('.bandeau-depassement')).toHaveCount(0)
     await expect(zone).toBeFocused()
     await sansErreurAxe(page)
 
